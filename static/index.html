@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Coefficient Calculator</title>
+  <!-- Chart.js core + a date adapter so we can use type: 'time' on the x-axis. -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1f2328;
+      --muted: #6b7280;
+      --panel: #f6f6f8;
+      --accent: #2d5ae7;
+      --accent-2: #e74c3c;
+      --warn-bg: #fff7e6;
+      --warn-border: #d97706;
+      --err-bg: #fef2f2;
+      --err-border: #dc2626;
+      --err-fg: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, sans-serif;
+      margin: 2rem auto; max-width: 960px; color: var(--fg); padding: 0 1rem;
+      line-height: 1.45; background: var(--bg);
+    }
+    h1 { font-size: 1.7rem; margin: 0 0 0.2rem; }
+    .subtitle { color: var(--muted); margin-top: 0; font-size: 0.95rem; }
+    form {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
+      margin: 1.5rem 0; padding: 1.25rem; background: var(--panel); border-radius: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 0.35rem; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-weight: 600; font-size: 0.85rem; }
+    input, select {
+      padding: 0.55rem 0.7rem; font-size: 0.95rem;
+      border: 1px solid #d1d5db; border-radius: 6px; background: white;
+    }
+    input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+    .actions { grid-column: 1 / -1; display: flex; gap: 0.75rem; align-items: center; }
+    button {
+      background: var(--accent); color: white; border: none;
+      padding: 0.65rem 1.2rem; font-size: 0.95rem; border-radius: 6px;
+      cursor: pointer; font-weight: 600;
+    }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    #status { color: var(--muted); font-size: 0.9rem; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 1rem; }
+    .stat {
+      padding: 0.85rem 1rem; background: var(--panel);
+      border-radius: 8px; border: 1px solid #e5e7eb;
+      position: relative;
+    }
+    .stat-head {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;
+    }
+    .stat .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat .value { font-size: 1.7rem; font-weight: 700; margin-top: 0.2rem; line-height: 1.1; }
+    .stat .sub { font-size: 0.82rem; color: var(--muted); margin-top: 0.15rem; }
+    .stat .sub-detail { font-size: 0.78rem; color: #6b7280; margin-top: 0.1rem; font-variant-numeric: tabular-nums; }
+
+    /* Info icon + CSS-only tooltip. Hover OR keyboard focus reveals the tip. */
+    .info {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 1.1rem; height: 1.1rem; border-radius: 50%;
+      background: #d1d5db; color: #1f2937;
+      font-size: 0.72rem; font-weight: 700; cursor: help;
+      user-select: none; border: none; padding: 0;
+      position: relative;
+    }
+    .info:hover, .info:focus-within, .info:focus { background: var(--accent); color: white; outline: none; }
+    .info .tip {
+      position: absolute; bottom: calc(100% + 8px); right: -8px;
+      width: 260px; padding: 0.6rem 0.75rem;
+      background: #1f2328; color: #f3f4f6;
+      border-radius: 6px; font-size: 0.8rem; font-weight: 400;
+      line-height: 1.4; text-transform: none; letter-spacing: 0;
+      text-align: left;
+      opacity: 0; pointer-events: none; transition: opacity 0.12s ease-in;
+      z-index: 10;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    .info .tip::after {
+      content: ""; position: absolute; top: 100%; right: 12px;
+      border: 6px solid transparent; border-top-color: #1f2328;
+    }
+    .info:hover .tip, .info:focus-within .tip, .info:focus .tip { opacity: 1; }
+
+    /* Data table section */
+    .data-section {
+      margin-top: 1.5rem; padding: 0.75rem 1rem; background: var(--panel);
+      border-radius: 8px; border: 1px solid #e5e7eb;
+    }
+    .data-section summary {
+      cursor: pointer; font-weight: 600; user-select: none;
+      padding: 0.2rem 0;
+    }
+    .data-section summary:hover { color: var(--accent); }
+    .data-actions { display: flex; gap: 0.5rem; margin: 0.75rem 0; }
+    .data-actions button {
+      background: white; color: var(--fg); border: 1px solid #d1d5db;
+      padding: 0.35rem 0.8rem; font-size: 0.85rem; font-weight: 500;
+    }
+    .data-actions button:hover { background: #f3f4f6; border-color: var(--accent); }
+    .data-table-wrap {
+      max-height: 320px; overflow-y: auto; overflow-x: auto;
+      background: white; border-radius: 6px; border: 1px solid #e5e7eb;
+    }
+    table.data-table {
+      width: 100%; border-collapse: collapse; font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+    table.data-table thead {
+      position: sticky; top: 0; background: #f9fafb; z-index: 1;
+    }
+    table.data-table th, table.data-table td {
+      padding: 0.4rem 0.7rem; text-align: right; border-bottom: 1px solid #f3f4f6;
+    }
+    table.data-table th:first-child, table.data-table td:first-child { text-align: left; }
+    table.data-table th { font-weight: 600; color: #4b5563; white-space: nowrap; }
+    table.data-table tr:last-child td { border-bottom: none; }
+    .warnings {
+      background: var(--warn-bg); border-left: 4px solid var(--warn-border);
+      padding: 0.75rem 1rem; margin: 1rem 0; border-radius: 4px;
+    }
+    .warnings b { display: block; margin-bottom: 0.35rem; }
+    .warnings ul { margin: 0; padding-left: 1.2rem; }
+    .warnings li + li { margin-top: 0.3rem; }
+    .error {
+      background: var(--err-bg); border-left: 4px solid var(--err-border);
+      color: var(--err-fg); padding: 0.8rem 1rem; margin: 1rem 0; border-radius: 4px;
+    }
+    .resolved { font-size: 0.85rem; color: var(--muted); margin: 0.75rem 0 0; }
+    .hint { font-size: 0.8rem; color: var(--muted); margin-top: 0.3rem; line-height: 1.35; }
+    .hint b { color: #4b5563; }
+    canvas { margin-top: 1rem; max-width: 100%; }
+    @media (max-width: 640px) {
+      form { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Coefficient Calculator</h1>
+  <p class="subtitle">
+    Correlate two topics using public time-series data. Enter two phrases, pick a source for each,
+    and see how their week-to-week signals relate.
+  </p>
+
+  <form id="form">
+    <div class="field">
+      <label for="topic_a">Topic A</label>
+      <input id="topic_a" placeholder="e.g. coffee" required />
+    </div>
+    <div class="field">
+      <label for="topic_b">Topic B</label>
+      <input id="topic_b" placeholder="e.g. productivity" required />
+    </div>
+    <div class="field">
+      <label for="source_a">Source A</label>
+      <select id="source_a">
+        <option value="google_trends" selected>Google Trends</option>
+        <option value="wikipedia">Wikipedia pageviews</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="source_b">Source B</label>
+      <select id="source_b">
+        <option value="google_trends" selected>Google Trends</option>
+        <option value="wikipedia">Wikipedia pageviews</option>
+      </select>
+    </div>
+    <div class="field full">
+      <label for="timeframe">Timeframe</label>
+      <select id="timeframe">
+        <option value="1y">Past 12 months</option>
+        <option value="5y" selected>Past 5 years</option>
+      </select>
+    </div>
+    <div class="field full">
+      <p class="hint">
+        <b>Tip:</b> Google Trends uses an unofficial API that Google sometimes rate-limits
+        (you'll see an error asking you to wait). <b>Wikipedia pageviews</b> is an
+        official API and is much more reliable — use it if Trends keeps failing.
+        Results are cached for an hour, so repeat queries are instant.
+      </p>
+    </div>
+    <div class="actions">
+      <button type="submit" id="submit">Correlate</button>
+      <span id="status"></span>
+    </div>
+  </form>
+
+  <div id="output"></div>
+
+  <script>
+    // --- DOM references ---
+    const form = document.getElementById("form");
+    const output = document.getElementById("output");
+    const statusEl = document.getElementById("status");
+    const submitBtn = document.getElementById("submit");
+    let chart = null; // Chart.js instance; kept so we can destroy it between runs.
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      output.innerHTML = "";
+      if (chart) { chart.destroy(); chart = null; }
+      submitBtn.disabled = true;
+      statusEl.textContent = "Fetching data… this can take 5–30s.";
+      try {
+        const body = {
+          topic_a: document.getElementById("topic_a").value.trim(),
+          topic_b: document.getElementById("topic_b").value.trim(),
+          source_a: document.getElementById("source_a").value,
+          source_b: document.getElementById("source_b").value,
+          timeframe: document.getElementById("timeframe").value,
+        };
+        const r = await fetch("/api/correlate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!r.ok) {
+          // FastAPI wraps error detail under {"detail": ...}
+          const err = await r.json().catch(() => ({ detail: r.statusText }));
+          const detail = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail);
+          throw new Error(detail || "Request failed");
+        }
+        render(await r.json());
+        statusEl.textContent = "";
+      } catch (err) {
+        statusEl.textContent = "";
+        output.innerHTML = `<div class="error">${escapeHtml(err.message)}</div>`;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    // --- Helpers ---
+
+    function fmt(x, digits = 3) {
+      if (x === null || x === undefined || Number.isNaN(x)) return "—";
+      return Number(x).toFixed(digits);
+    }
+
+    function formatPValue(p) {
+      if (p === null || Number.isNaN(p)) return "—";
+      if (p < 0.001) return "p < 0.001";
+      return "p = " + Number(p).toFixed(3);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+      ));
+    }
+
+    // Tooltip text keyed by stat — shared so we don't duplicate copy inline.
+    const TOOLTIPS = {
+      "pearson_levels":
+        "Pearson's r on the raw aligned values. Ranges from -1 (perfect inverse) through " +
+        "0 (no linear relationship) to +1 (perfect linear). Measures linear association. " +
+        "Can be inflated by shared trend — compare with the first-differences version.",
+      "pearson_diff":
+        "Pearson's r on week-over-week CHANGES (first differences), not levels. This " +
+        "strips out shared trend. If this is small while the levels r is large, your two " +
+        "series drift together over time but don't actually move together week-to-week.",
+      "spearman_levels":
+        "Spearman's rank correlation on the levels. Correlates the RANKS of the values " +
+        "rather than the raw values, so it's robust to outliers and measures any monotonic " +
+        "relationship (not just linear).",
+    };
+
+    const CAVEAT_TEXT =
+      "Note: the p-value assumes observations are independent. Weekly time-series data " +
+      "often has autocorrelation (this week's value depends on last week's), which makes " +
+      "p-values slightly too small. Treat them as rough guides, not precise probabilities.";
+
+    function statCard(label, statistic, tooltipKey) {
+      const s = statistic;
+      const tip = (TOOLTIPS[tooltipKey] || "") + " " + CAVEAT_TEXT;
+
+      // Extra detail line for Pearson: "r² = X.XXX · t(df) = X.XX"
+      let detail = "";
+      if (s.r_squared !== null && s.r_squared !== undefined) {
+        const parts = [`r² = ${fmt(s.r_squared, 3)}`];
+        if (s.t_statistic !== null && s.t_statistic !== undefined &&
+            s.degrees_of_freedom !== null && s.degrees_of_freedom !== undefined) {
+          parts.push(`t(${s.degrees_of_freedom}) = ${fmt(s.t_statistic, 2)}`);
+        }
+        detail = `<div class="sub-detail">${parts.join(" · ")}</div>`;
+      }
+
+      return `
+        <div class="stat">
+          <div class="stat-head">
+            <div class="label">${escapeHtml(label)}</div>
+            <span class="info" tabindex="0" role="button" aria-label="Explain ${escapeHtml(label)}">?
+              <span class="tip">${escapeHtml(tip)}</span>
+            </span>
+          </div>
+          <div class="value">${fmt(s.coefficient)}</div>
+          <div class="sub">${formatPValue(s.p_value)} · n=${s.n}</div>
+          ${detail}
+        </div>
+      `;
+    }
+
+    function renderDataTable(data) {
+      // Build the rows: for each aligned observation, show date, A, B, ΔA, ΔB.
+      // First row has no delta (no previous observation).
+      const rows = [];
+      for (let i = 0; i < data.aligned_dates.length; i++) {
+        const dA = i === 0 ? "—" : fmt(data.aligned_a[i] - data.aligned_a[i - 1], 2);
+        const dB = i === 0 ? "—" : fmt(data.aligned_b[i] - data.aligned_b[i - 1], 2);
+        rows.push(`
+          <tr>
+            <td>${escapeHtml(data.aligned_dates[i])}</td>
+            <td>${fmt(data.aligned_a[i], 2)}</td>
+            <td>${fmt(data.aligned_b[i], 2)}</td>
+            <td>${dA}</td>
+            <td>${dB}</td>
+          </tr>
+        `);
+      }
+
+      const labelA = data.series_a.resolved_name || data.series_a.label;
+      const labelB = data.series_b.resolved_name || data.series_b.label;
+
+      return `
+        <details class="data-section">
+          <summary>Show underlying data (${data.aligned_dates.length} aligned weeks)</summary>
+          <div class="data-actions">
+            <button type="button" id="download-csv">Download as CSV</button>
+            <button type="button" id="copy-csv">Copy to clipboard</button>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Week starting</th>
+                  <th>${escapeHtml(labelA)}</th>
+                  <th>${escapeHtml(labelB)}</th>
+                  <th>Δ ${escapeHtml(labelA)}</th>
+                  <th>Δ ${escapeHtml(labelB)}</th>
+                </tr>
+              </thead>
+              <tbody>${rows.join("")}</tbody>
+            </table>
+          </div>
+        </details>
+      `;
+    }
+
+    function buildCsv(data) {
+      // Build a CSV string from the aligned data (no deltas — keep it raw;
+      // users can recompute deltas in their own tools).
+      const labelA = data.series_a.resolved_name || data.series_a.label;
+      const labelB = data.series_b.resolved_name || data.series_b.label;
+      const header = ["week_starting", csvEscape(labelA), csvEscape(labelB)].join(",");
+      const rows = data.aligned_dates.map((d, i) =>
+        [d, data.aligned_a[i], data.aligned_b[i]].join(",")
+      );
+      return [header, ...rows].join("\n") + "\n";
+    }
+
+    function csvEscape(s) {
+      // RFC 4180: if value contains a comma, quote, or newline, wrap in
+      // double-quotes and escape internal quotes by doubling them.
+      const str = String(s);
+      if (/[",\n]/.test(str)) {
+        return '"' + str.replace(/"/g, '""') + '"';
+      }
+      return str;
+    }
+
+    function wireDataSectionButtons(data) {
+      const downloadBtn = document.getElementById("download-csv");
+      const copyBtn = document.getElementById("copy-csv");
+      if (downloadBtn) {
+        downloadBtn.addEventListener("click", () => {
+          const csv = buildCsv(data);
+          const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          const safeA = (data.series_a.label || "A").replace(/[^a-z0-9]+/gi, "_");
+          const safeB = (data.series_b.label || "B").replace(/[^a-z0-9]+/gi, "_");
+          a.href = url;
+          a.download = `correlation_${safeA}_vs_${safeB}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        });
+      }
+      if (copyBtn) {
+        copyBtn.addEventListener("click", async () => {
+          const csv = buildCsv(data);
+          try {
+            await navigator.clipboard.writeText(csv);
+            copyBtn.textContent = "Copied!";
+            setTimeout(() => { copyBtn.textContent = "Copy to clipboard"; }, 1500);
+          } catch {
+            // clipboard API can fail on non-HTTPS origins or when blocked;
+            // fall back to a tab-opening approach.
+            copyBtn.textContent = "Copy failed — use Download";
+            setTimeout(() => { copyBtn.textContent = "Copy to clipboard"; }, 2500);
+          }
+        });
+      }
+    }
+
+    function resolvedNote(s) {
+      // Show the resolved name only if it differs from what the user typed
+      // (e.g., Wikipedia disambiguating "apple" → "Apple Inc.").
+      if (s.resolved_name && s.resolved_name !== s.label) {
+        return ` (resolved to <em>${escapeHtml(s.resolved_name)}</em>)`;
+      }
+      return "";
+    }
+
+    function render(data) {
+      let html = `
+        <div class="stats">
+          ${statCard("Pearson (levels)", data.pearson_levels, "pearson_levels")}
+          ${statCard("Pearson (first differences)", data.pearson_diff, "pearson_diff")}
+          ${statCard("Spearman (rank, levels)", data.spearman_levels, "spearman_levels")}
+        </div>
+        <p class="resolved">
+          <b>Topic A:</b> ${escapeHtml(data.series_a.label)}${resolvedNote(data.series_a)}
+            — ${data.series_a.points.length} points<br />
+          <b>Topic B:</b> ${escapeHtml(data.series_b.label)}${resolvedNote(data.series_b)}
+            — ${data.series_b.points.length} points<br />
+          <b>Aligned overlap:</b> ${data.aligned_dates.length} points
+        </p>
+      `;
+
+      if (data.warnings && data.warnings.length) {
+        const items = data.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("");
+        html += `<div class="warnings"><b>Caveats</b><ul>${items}</ul></div>`;
+      }
+
+      html += `<canvas id="chart" height="130"></canvas>`;
+      html += renderDataTable(data);
+      output.innerHTML = html;
+
+      // Wire up download / copy buttons after insertion (they're in the DOM now).
+      wireDataSectionButtons(data);
+
+      // Dual-axis line chart: each series gets its own y-axis because the
+      // two sources' scales are completely different (Trends is 0–100,
+      // Wikipedia is raw pageview counts that can be in the millions).
+      const ctx = document.getElementById("chart").getContext("2d");
+      chart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: data.aligned_dates,
+          datasets: [
+            {
+              label: data.series_a.resolved_name || data.series_a.label,
+              data: data.aligned_a,
+              borderColor: "#2d5ae7",
+              backgroundColor: "rgba(45, 90, 231, 0.08)",
+              yAxisID: "y",
+              tension: 0.1,
+              pointRadius: 0,
+              borderWidth: 2,
+            },
+            {
+              label: data.series_b.resolved_name || data.series_b.label,
+              data: data.aligned_b,
+              borderColor: "#e74c3c",
+              backgroundColor: "rgba(231, 76, 60, 0.08)",
+              yAxisID: "y2",
+              tension: 0.1,
+              pointRadius: 0,
+              borderWidth: 2,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { position: "bottom" },
+            tooltip: { mode: "index", intersect: false },
+          },
+          scales: {
+            x: {
+              type: "time",
+              time: { unit: "month" },
+              ticks: { maxRotation: 0, autoSkip: true },
+            },
+            y: {
+              position: "left",
+              title: { display: true, text: data.series_a.resolved_name || data.series_a.label },
+            },
+            y2: {
+              position: "right",
+              title: { display: true, text: data.series_b.resolved_name || data.series_b.label },
+              grid: { drawOnChartArea: false },
+            },
+          },
+        },
+      });
+    }
+  </script>
+</body>
+</html>

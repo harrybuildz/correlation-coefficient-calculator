@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coefficient-calculator"
+version = "0.1.0"
+description = "Correlate two user-provided topics using public time-series data (Google Trends, Wikipedia pageviews)."
+readme = "README.md"
+# Floor set to 3.10 so the code runs on common system Pythons; 3.11+ is preferred for new setups.
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Harry Clemente", email = "harry.s.clemente@gmail.com" }]
+
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.8",
+  "pydantic-settings>=2.4",
+  "pytrends>=4.9.2",
+  "requests>=2.32",
+  "numpy>=1.26",
+  "scipy>=1.13",
+]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.6", "pytest>=8.0", "httpx>=0.27"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.ruff]
+# Match requires-python so lint warnings stay consistent.
+target-version = "py310"
+line-length = 100
